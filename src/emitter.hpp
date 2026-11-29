@@ -403,9 +403,10 @@ public:
 private:
     // Align x DOWN to the nearest multiple of align (align must be power-of-2)
     static int32_t align_down(int32_t x, int32_t align) {
-        // For negative x and positive align, integer division truncates toward
-        // zero, which is WRONG for alignment — we need to floor divide.
-        return (x / align - (x % align != 0 ? 1 : 0)) * align;
+        assert(align > 0);
+        int32_t r = x % align;
+        if (r < 0) r += align;
+        return x - r;
     }
 
     // Round UP to next multiple of 16 (for RSP alignment).

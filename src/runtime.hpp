@@ -19,7 +19,7 @@ class Runtime {
     std::unique_ptr<Profiler> profiler;
 	std::shared_ptr<Emitter> emitter;
 
-	std::string file_location{ "c:/test.sil" };
+	std::string file_location{ "c:/exnihilosolutions/test.sil" };
 
 private:
     bool is_valid_file(const std::string& path) {

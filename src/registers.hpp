@@ -18,8 +18,16 @@ enum class Reg {
 
     NO_REG
 };
+inline Reg gpr8[] = { Reg::AL, Reg::CL, Reg::DL };
+inline Reg gpr16[] = { Reg::AX, Reg::CX, Reg::DX };
 inline Reg gpr32[] = { Reg::EAX, Reg::ECX, Reg::EBX, Reg::EDX };
 inline Reg gpr64[] = { Reg::RAX, Reg::RCX, Reg::RBX, Reg::RDX, Reg::RSI, Reg::RDI, Reg::R8, Reg::R9 };
+inline Reg get_8_reg(u8 index) {
+    return gpr8[index];
+}
+inline Reg get_16_reg(u8 index) {
+    return gpr16[index];
+}
 inline Reg get_32_reg(u8 index) {
     return gpr32[index];
 }

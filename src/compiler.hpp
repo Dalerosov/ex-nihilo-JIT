@@ -260,6 +260,10 @@ class Compiler {
         static Reg reg_for_size(u8 size, u8 index)
         {
             switch (size * 8) {
+            case 8:
+                return get_8_reg(index);
+            case 16: 
+                return get_16_reg(index);
             case 32:
                 return get_32_reg(index);
             case 64:
