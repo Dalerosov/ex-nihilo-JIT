@@ -36,12 +36,13 @@ class Compiler {
             bool mark_inline{ false };
             vreg_types.clear();
             u8 reg_index{};
-            const std::vector<u8> param_registers{ 1, 2, 8, 9 };
+            // todo implement for floats, smaller register sizes and args on stack
+            const u8 param_registers_64[]{ 1, 2, 8, 9 };
             emitter->emit_prologue(reinterpret_cast<const volatile void*>(&(fn.call_count)));
             for (u32 p = 0; p < fn.param_types.size() && p < 4; p++) {
                 emitter->declare_var(fn.param_types[p].reg, fn.param_types[p].type.size_bytes());
                 emitter->mark_instr();
-                emitter->emit_store_reg(fn.param_types[p].reg, param_registers[p]);
+                emitter->emit_store_reg(fn.param_types[p].reg, param_registers_64[p]);
                 vreg_types[fn.param_types[p].reg] = fn.param_types[p].type;
             }
             bool ex = false;
@@ -186,7 +187,7 @@ class Compiler {
                         for (u32 p = 0; p < args.size() && p < 4; p++) {
                             u32 sz = callee.param_types[p].type.size_bytes();
                             emitter->mark_instr();
-                            emitter->mov_rm(reg_for_size(sz, param_registers[p]),
+                            emitter->mov_rm(reg_for_size(sz, param_registers_64[p]),
                                 emitter->var(args[p]).rbp_offset);
                         }
 
@@ -214,7 +215,7 @@ class Compiler {
                         for (u32 p = 0; p < args.size() && p < 4; p++) {
                             u32 sz = host.params[p].type.size_bytes();
                             emitter->mark_instr();
-                            emitter->mov_rm(reg_for_size(sz, param_registers[p]),
+                            emitter->mov_rm(reg_for_size(sz, param_registers_64[p]),
                                 emitter->var(args[p]).rbp_offset);
                         }
 

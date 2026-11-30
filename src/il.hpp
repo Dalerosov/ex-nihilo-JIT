@@ -78,6 +78,7 @@ struct Operand {
     };
 
     static Operand from_reg(V_reg r) { Operand o; o.kind = Kind::V_reg;      o.reg = r;   return o; }
+    static Operand from_char(char r) { Operand o; o.kind = Kind::ImmInt;      o.imm_int = r;   return o; }
     static Operand from_int(u64 v) { Operand o; o.kind = Kind::ImmInt;   o.imm_int = v;   return o; }
     static Operand from_float(f64 v) { Operand o; o.kind = Kind::ImmFloat; o.imm_float = v;   return o; }
     

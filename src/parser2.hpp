@@ -60,7 +60,7 @@ public:
             // ── label ────────────────────────────────────────────
             // label:
             if (line.back() == ':' && line.find(' ') == std::string::npos) {
-                if (cur_fn == UINT_MAX) throw std::runtime_error("label outside function");
+                if (cur_fn == UINT_MAX) throw std::runtime_error("label outside function at line" + std::to_string(ln));
                 std::string lbl = line.substr(0, line.size() - 1);
                 std::size_t blk = program.find_by_id(cur_fn)->add_block();
                 label_map[lbl] = program.find_by_id(cur_fn)->get_block(blk).id;
@@ -72,7 +72,7 @@ public:
                 throw std::runtime_error("instruction outside function at line " + std::to_string(ln));
 
             // ── instructions ─────────────────────────────────────
-            Instr instr = parse_instr(line, program.find_by_id(cur_fn), reg_map);
+            Instr instr = parse_instr(line, ln, program.find_by_id(cur_fn), reg_map);
 
             // check if it has an unresolved jump label
             if (instr.op == Op::Jmp || instr.op == Op::Jz || instr.op == Op::Jnz || instr.op == Op::Js) {
@@ -213,6 +213,10 @@ private:
             return Operand::from_reg(it->second.id);
         }
 
+        if (s[0] == '\'' && s[2] == '\'') {
+            return Operand::from_char(s[1]);
+        }
+
         // binary literal e.g. 1010b
         if (s.back() == 'b' && s.find_first_not_of("01", 0) == s.size() - 1) {
             u64 val = std::stoll(s.substr(0, s.size() - 1), nullptr, 2);
@@ -234,6 +238,7 @@ private:
             return Operand::from_float(std::stod(s));
         }
 
+
         // integer
         return Operand::from_int(std::stoull(s));
     }
@@ -252,7 +257,7 @@ private:
 
     // ── instruction parsing ──────────────────────────────────────
 
-    Instr parse_instr(const std::string& line,
+    Instr parse_instr(const std::string& line, size_t line_num,
         ILFunction *fn,
         std::unordered_map<std::string, TypedReg>& reg_map)
     {
@@ -260,7 +265,7 @@ private:
         if (line[0] == '$') {
             size_t eq = line.find('=');
             if (eq == std::string::npos)
-                throw std::runtime_error("expected '=' in: " + line);
+                throw std::runtime_error("expected '=' in: " + line + " at line: " + std::to_string(line_num));
 
             // parse lhs
             std::string lhs = trim(line.substr(0, eq));
@@ -282,14 +287,14 @@ private:
             dst.type = dst_type;
             reg_map[reg_name] = dst;
 
-            return parse_rhs(rhs, dst, *fn, reg_map);
+            return parse_rhs(rhs, line_num, dst, *fn, reg_map);
         }
 
         // no assignment — void instructions
-        return parse_void_instr(line, *fn, reg_map);
+        return parse_void_instr(line, line_num, *fn, reg_map);
     }
 
-    Instr parse_rhs(const std::string& rhs, TypedReg dst,
+    Instr parse_rhs(const std::string& rhs, size_t line_num, TypedReg dst,
         ILFunction& fn,
         std::unordered_map<std::string, TypedReg>& reg_map)
     {
@@ -313,7 +318,7 @@ private:
             // tokens: op $a, $b  — split remaining by comma
             std::string rest = rhs.substr(op_str.size());
             auto args = split(rest, ',');
-            if (args.size() != 2) throw std::runtime_error("binop needs 2 operands: " + rhs);
+            if (args.size() != 2) throw std::runtime_error("binop needs 2 operands: " + rhs + " at line: " + std::to_string(line_num));
             return Instr::make_binop(it->second, dst,
                 parse_operand(args[0], fn, reg_map),
                 parse_operand(args[1], fn, reg_map));
@@ -410,23 +415,23 @@ private:
 
             ILFunction* target = program.find(fname);
             const HostFn* host = host_table->find(fname);
-            if (target && host)  throw std::runtime_error("ambiguous function (user + host): " + fname);
-            if (!target && !host) throw std::runtime_error("undefined function: " + fname);
+            if (target && host)  throw std::runtime_error("ambiguous function (user + host): " + fname + " at line: " + std::to_string(line_num));
+            if (!target && !host) throw std::runtime_error("undefined function: " + fname + " at line: " + std::to_string(line_num));
 
             u32 argc = (u32)args.size() - 1;
             if (host && argc != host->params.size())
-                throw std::runtime_error(fname + ": expected " + std::to_string(host->params.size()) + " args");
+                throw std::runtime_error(fname + ": expected " + std::to_string(host->params.size()) + " args" + " at line: " + std::to_string(line_num));
 
             u32 offset = (u32)fn.arg_pool.size();
             for (u32 i = 0; i < argc; i++) {
                 std::string a = trim(args[i + 1]);
                 if (a.empty() || a[0] != '$')
-                    throw std::runtime_error("expected $var, got '" + a + "'");
+                    throw std::runtime_error("expected $var, got '" + a + "'" + " at line: " + std::to_string(line_num));
                 auto it = reg_map.find(a.substr(1));
                 if (it == reg_map.end())
-                    throw std::runtime_error("undefined variable: " + a);
+                    throw std::runtime_error("undefined variable: " + a + " at line: " + std::to_string(line_num));
                 if (host && it->second.type.kind != host->params[i].type.kind)   // adjust field names
-                    throw std::runtime_error(fname + ": arg " + std::to_string(i) + " type mismatch");
+                    throw std::runtime_error(fname + ": arg " + std::to_string(i) + " type mismatch" + " at line: " + std::to_string(line_num));
                 fn.push_arg(Operand::from_reg(it->second.id).reg);
             }
 
@@ -439,7 +444,7 @@ private:
         return Instr::make_unop(Op::Copy, dst, parse_operand(rhs, fn, reg_map));
     }
 
-    Instr parse_void_instr(const std::string& line,
+    Instr parse_void_instr(const std::string& line, size_t line_num,
         ILFunction& fn,
         std::unordered_map<std::string, TypedReg>& reg_map)
     {
@@ -456,7 +461,7 @@ private:
             // store $p, $v
             std::string rest = trim(line.substr(op_str.size()));
             auto args = split(rest, ',');
-            if (args.size() != 2) throw std::runtime_error("store needs 2 operands");
+            if (args.size() != 2) throw std::runtime_error("store needs 2 operands at line: " + std::to_string(line_num));
             Instr i{}; i.op = Op::Store;
             i.src[0] = parse_operand(args[0], fn, reg_map);
             i.src[1] = parse_operand(args[1], fn, reg_map);
@@ -466,7 +471,7 @@ private:
         if (op_str == "array_store") {
             std::string rest = trim(line.substr(op_str.size()));
             auto args = split(rest, ',');
-            if (args.size() != 3) throw std::runtime_error("array_store needs 3 operands");
+            if (args.size() != 3) throw std::runtime_error("array_store needs 3 operands at line: " + std::to_string(line_num));
             Instr i{}; i.op = Op::ArrayStore;
             i.src[0] = parse_operand(args[0], fn, reg_map);
             i.src[1] = parse_operand(args[1], fn, reg_map);
@@ -483,7 +488,7 @@ private:
             // jz $cond, label
             std::string rest = trim(line.substr(op_str.size()));
             auto args = split(rest, ',');
-            if (args.size() != 2) throw std::runtime_error("jz needs cond and label");
+            if (args.size() != 2) throw std::runtime_error("jz needs cond and label at line: " + std::to_string(line_num));
             pending_label_ = args[1];
             return Instr::make_jz(parse_operand(args[0], fn, reg_map), UINT32_MAX);
         }
@@ -491,7 +496,7 @@ private:
         if (op_str == "jnz") {
             std::string rest = trim(line.substr(op_str.size()));
             auto args = split(rest, ',');
-            if (args.size() != 2) throw std::runtime_error("jnz needs cond and label");
+            if (args.size() != 2) throw std::runtime_error("jnz needs cond and label at line: " + std::to_string(line_num));
             pending_label_ = args[1];
             Instr i = Instr::make_jz(parse_operand(args[0], fn, reg_map), UINT32_MAX);
             i.op = Op::Jnz;
@@ -501,7 +506,7 @@ private:
         if (op_str == "js") {
             std::string rest = trim(line.substr(op_str.size()));
             auto args = split(rest, ',');
-            if (args.size() != 2) throw std::runtime_error("jnz needs cond and label");
+            if (args.size() != 2) throw std::runtime_error("jnz needs cond and label at line: " + std::to_string(line_num));
             pending_label_ = args[1];
             Instr i = Instr::make_jz(parse_operand(args[0], fn, reg_map), UINT32_MAX);
             i.op = Op::Js;
@@ -515,6 +520,6 @@ private:
             return Instr::make_ret(parse_operand(rest, fn, reg_map));
         }
 
-        throw std::runtime_error("unknown instruction: " + line);
+        throw std::runtime_error("unknown instruction: " + line +" at line : " + std::to_string(line_num));
     }
 };
