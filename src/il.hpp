@@ -146,6 +146,9 @@ struct Instr {
     static Instr make_ext_call(Op op, u32 fn_id, u32 parap_offset, u32 param_ammount, TypedReg dst) {
         Instr i{}; i.op = op, i.fn_id = fn_id; i.dst = dst; i.param_info[0] = parap_offset; i.param_info[1] = param_ammount; i.src_count = 0; return i;
     }
+    static Instr make_void_call(Op op, u32 fn_id, u32 param_offset, u32 param_ammount) {
+        Instr i{}; i.op = op; i.fn_id = fn_id; i.param_info[0] = param_offset; i.param_info[1] = param_ammount; i.src_count = 0; return i;
+    }
     static Instr make_ret(Operand val) {
         Instr i{}; i.op = Op::Ret; i.src[0] = val; i.src_count = 1; return i;
     }

@@ -213,8 +213,10 @@ private:
             return Operand::from_reg(it->second.id);
         }
 
-        if (s[0] == '\'' && s[2] == '\'') {
-            return Operand::from_char(s[1]);
+        if (s[0] == '\'') {
+            char c;
+            if (parse_char_literal(s, c))
+                return Operand::from_char(c);
         }
 
         // binary literal e.g. 1010b
@@ -241,6 +243,44 @@ private:
 
         // integer
         return Operand::from_int(std::stoull(s));
+    }
+
+    static bool parse_char_literal(const std::string& s, char& out)
+    {
+        if (s.size() < 3 || s.front() != '\'' || s.back() != '\'')
+            return false;
+
+        std::string in = s.substr(1, s.size() - 2);
+
+        if (in.size() == 1 && in[0] != '\\') {
+            out = in[0];
+            return true;
+        }
+
+        if (in[0] != '\\' || in.size() < 2)
+            throw std::runtime_error("bad char literal: " + s);
+
+        if (in.size() == 2) {
+            switch (in[1]) {
+            case 'n':  out = '\n'; return true;
+            case 't':  out = '\t'; return true;
+            case 'r':  out = '\r'; return true;
+            case '0':  out = '\0'; return true;
+            case 'a':  out = '\a'; return true;
+            case 'b':  out = '\b'; return true;
+            case 'f':  out = '\f'; return true;
+            case 'v':  out = '\v'; return true;
+            case '\\': out = '\\'; return true;
+            case '\'': out = '\''; return true;
+            case '"':  out = '"';  return true;
+            }
+        }
+        else if (in[1] == 'x' && in.size() <= 4) {   // '\x41'
+            out = (char)std::stoi(in.substr(2), nullptr, 16);
+            return true;
+        }
+
+        throw std::runtime_error("bad escape in char literal: " + s);
     }
 
     // get or create a vreg by name
@@ -415,7 +455,7 @@ private:
 
             ILFunction* target = program.find(fname);
             const HostFn* host = host_table->find(fname);
-            if (target && host)  throw std::runtime_error("ambiguous function (user + host): " + fname + " at line: " + std::to_string(line_num));
+            if (target && host) { std::cout << "ambiguous function (user + host): " + fname + " at line: " + std::to_string(line_num); throw std::runtime_error("ambiguous function (user + host): " + fname + " at line: " + std::to_string(line_num)); }
             if (!target && !host) throw std::runtime_error("undefined function: " + fname + " at line: " + std::to_string(line_num));
 
             u32 argc = (u32)args.size() - 1;
@@ -518,6 +558,38 @@ private:
             std::string rest = trim(line.substr(op_str.size()));
 
             return Instr::make_ret(parse_operand(rest, fn, reg_map));
+        }
+
+        if (op_str == "call" || op_str == "ext") {
+            std::string rest = trim(line.substr(op_str.size()));
+            auto args = split(rest, ',');
+            std::string fname = trim(args[0]);
+
+            ILFunction* target = program.find(fname);
+            const HostFn* host = host_table->find(fname);
+            if (target && host) { std::cout << "ambiguous function (user + host): " + fname + " at line: " + std::to_string(line_num); throw std::runtime_error("ambiguous function (user + host): " + fname + " at line: " + std::to_string(line_num)); }
+            if (!target && !host) throw std::runtime_error("undefined function: " + fname + " at line: " + std::to_string(line_num));
+
+            u32 argc = (u32)args.size() - 1;
+            if (host && argc != host->params.size())
+                throw std::runtime_error(fname + ": expected " + std::to_string(host->params.size()) + " args" + " at line: " + std::to_string(line_num));
+
+            u32 offset = (u32)fn.arg_pool.size();
+            for (u32 i = 0; i < argc; i++) {
+                std::string a = trim(args[i + 1]);
+                if (a.empty() || a[0] != '$')
+                    throw std::runtime_error("expected $var, got '" + a + "'" + " at line: " + std::to_string(line_num));
+                auto it = reg_map.find(a.substr(1));
+                if (it == reg_map.end())
+                    throw std::runtime_error("undefined variable: " + a + " at line: " + std::to_string(line_num));
+                if (host && it->second.type.kind != host->params[i].type.kind)   // adjust field names
+                    throw std::runtime_error(fname + ": arg " + std::to_string(i) + " type mismatch" + " at line: " + std::to_string(line_num));
+                fn.push_arg(Operand::from_reg(it->second.id).reg);
+            }
+
+            if (host)
+                return Instr::make_void_call(Op::Ext, host->id, offset, argc);
+            return Instr::make_void_call(op_str == "call" ? Op::Call : Op::Ext, target->id, offset, argc);
         }
 
         throw std::runtime_error("unknown instruction: " + line +" at line : " + std::to_string(line_num));
